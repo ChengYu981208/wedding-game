@@ -2868,24 +2868,19 @@ function Bus(onStatus) {
     });
     return c;
   }).filter(Boolean);
+  // 手機切回畫面時：若離開超過 8 秒，主動把舊連線關掉，讓它自動重連（避免殭屍連線）
   let hidAt = 0;
-  const kick = force => cs.forEach(c => {
-    try {
-      if (force) c.end(true, {}, () => { try { c.reconnect(); } catch (e) {} });
-      else if (!c.connected && !c.reconnecting) c.reconnect();
-    } catch (e) {}
-  });
+  const refresh = () => cs.forEach(c => { try { if (c.connected && c.stream && c.stream.destroy) { dbg('x/x/re.re', 'refresh'); c.stream.destroy(); } } catch (e) {} });
   document.addEventListener('visibilitychange', () => {
     dbg('x/x/vis.vis', document.visibilityState);
     if (document.hidden) hidAt = Date.now();
-    else { kick(!!hidAt && Date.now() - hidAt > 8000); hidAt = 0; }
+    else { if (hidAt && Date.now() - hidAt > 8000) refresh(); hidAt = 0; }
   });
-  window.addEventListener('online', () => kick(false));
   return {
     sub(t, f) { (hs[t] = hs[t] || []).push(f); if (!subs.includes(t)) { subs.push(t); cs.forEach(c => c.connected && c.subscribe(t, { qos: 1 })); } },
     pub(t, o, retain = false) { o._id = rid(12); const s = JSON.stringify(o); cs.forEach(c => { try { c.publish(t, s, { qos: 1, retain }); } catch (e) {} }); },
     up() { return cs.filter(c => c.connected).length; },
-    kick,
+    refresh,
     n: cs.length
   };
 }
