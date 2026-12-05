@@ -2847,16 +2847,19 @@ function qrSvg(text, dark = '#3a1416') {
 }
 
 /* ---------- 即時連線（同時連兩台公開伺服器，互為備援；切回畫面自動重連） ---------- */
+const DBG = []; window.__wgdbg = DBG;
+const dbg = (u, e) => { DBG.push([new Date().toISOString().slice(11, 19), u.split('/')[2].split('.')[1] || u, e]); if (DBG.length > 200) DBG.shift(); };
 function Bus(onStatus) {
   const subs = [], hs = {}, seen = new Set(), seenQ = [];
   const cs = BROKERS.map(url => {
     let c;
     try { c = mqtt.connect(url, { clientId: 'wg_' + rid(12), keepalive: 20, reconnectPeriod: 2000, connectTimeout: 8000, clean: true, protocolVersion: 4 }); }
     catch (e) { return null; }
-    c.on('connect', () => { subs.forEach(t => c.subscribe(t, { qos: 1 })); onStatus && onStatus(); });
-    c.on('close', () => onStatus && onStatus());
-    c.on('offline', () => onStatus && onStatus());
-    c.on('error', () => {});
+    c.on('connect', () => { dbg(url, 'connect'); subs.forEach(t => c.subscribe(t, { qos: 1 })); onStatus && onStatus(); });
+    c.on('close', () => { dbg(url, 'close'); onStatus && onStatus(); });
+    c.on('offline', () => { dbg(url, 'offline'); onStatus && onStatus(); });
+    c.on('error', e => dbg(url, 'error ' + (e && e.message)));
+    c.on('disconnect', pk => dbg(url, 'disconnect ' + JSON.stringify(pk && pk.reasonCode)));
     c.on('message', (topic, buf, pk) => {
       let m; try { m = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { return; }
       if (!m || typeof m !== 'object') return;
@@ -2873,6 +2876,7 @@ function Bus(onStatus) {
     } catch (e) {}
   });
   document.addEventListener('visibilitychange', () => {
+    dbg('x/x/vis.vis', document.visibilityState);
     if (document.hidden) hidAt = Date.now();
     else { kick(!!hidAt && Date.now() - hidAt > 8000); hidAt = 0; }
   });
